@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "typecheck": "next typegen && tsc --noEmit",
     "test:integration": "vitest run --config vitest.integration.config.mts",
-    "db:push": "supabase db push --remote"
+    "db:push": "supabase db push --remote",
+    "dev:phone": "bash scripts/dev-phone.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

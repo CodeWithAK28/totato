@@ -77,14 +77,23 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center justify-end gap-1 border-t border-border pt-2">
+                <div className="flex flex-wrap items-center justify-end gap-x-1 border-t border-border pt-2">
                   <a
                     href={`/api/recordings/${recording.id}/qr`}
                     download
-                    className="mr-auto rounded-lg px-3 py-2 text-sm font-semibold text-accent transition hover:bg-background"
+                    className="rounded-lg px-2.5 py-2 text-sm font-semibold text-accent transition hover:bg-background"
                     aria-label={`Download QR code for ${recording.title}`}
                   >
                     QR code
+                  </a>
+                  <a
+                    href={`/listen/${recording.publicId}`}
+                    target="_blank"
+                    rel="noopener"
+                    className="mr-auto rounded-lg px-2.5 py-2 text-sm font-medium transition hover:bg-background"
+                    aria-label={`Preview the listening page for ${recording.title} (opens in a new tab)`}
+                  >
+                    Preview
                   </a>
                   <Link
                     href={`/recordings/${recording.id}/edit`}

@@ -43,13 +43,23 @@ export function SharePanel({
           </div>
         </div>
 
-        <a
-          href={`/api/recordings/${recordingId}/qr`}
-          download
-          className="inline-flex h-11 items-center justify-center self-start rounded-xl bg-accent px-5 text-sm font-semibold text-accent-foreground hover:bg-accent-hover"
-        >
-          Download QR code (PNG)
-        </a>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <a
+            href={`/api/recordings/${recordingId}/qr`}
+            download
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-accent px-5 text-sm font-semibold text-accent-foreground hover:bg-accent-hover"
+          >
+            Download QR code (PNG)
+          </a>
+          <a
+            href={new URL(listenUrl).pathname}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold hover:bg-background"
+          >
+            Preview listening page ↗
+          </a>
+        </div>
 
         <p className="text-sm text-muted">
           Print it on a card, frame or gift. Anyone who scans the code or has the link can listen — no account needed.
