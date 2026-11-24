@@ -19,16 +19,16 @@ export default async function CreatorLayout({ children }: LayoutProps<"/">) {
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-4 px-4">
           <Logo href="/dashboard" />
-          <nav aria-label="Account" className="flex items-center gap-1">
+          <nav aria-label="Account" className="flex items-center sm:gap-1">
             <Link
               href="/dashboard"
-              className="rounded-lg px-3 py-2 text-sm font-medium text-muted transition hover:bg-background hover:text-foreground"
+              className="rounded-lg px-2 py-2 text-sm font-medium whitespace-nowrap text-muted transition hover:bg-background hover:text-foreground sm:px-3"
             >
               Dashboard
             </Link>
             <Link
               href="/settings"
-              className="rounded-lg px-3 py-2 text-sm font-medium text-muted transition hover:bg-background hover:text-foreground"
+              className="rounded-lg px-2 py-2 text-sm font-medium whitespace-nowrap text-muted transition hover:bg-background hover:text-foreground sm:px-3"
             >
               Settings
             </Link>

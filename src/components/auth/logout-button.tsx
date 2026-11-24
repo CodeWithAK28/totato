@@ -6,7 +6,7 @@ export function LogoutButton() {
     <form action={logoutAction}>
       <button
         type="submit"
-        className="rounded-lg px-3 py-2 text-sm font-medium text-muted transition hover:bg-background hover:text-foreground"
+        className="rounded-lg px-2 py-2 text-sm font-medium whitespace-nowrap text-muted transition hover:bg-background hover:text-foreground sm:px-3"
       >
         Log out
       </button>
