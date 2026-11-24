@@ -12,7 +12,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "db:push": "supabase db push --remote",
-    "dev:phone": "bash scripts/dev-phone.sh"
+    "dev:phone": "bash scripts/dev-phone.sh",
+    "dev:tunnel": "bash scripts/dev-tunnel.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

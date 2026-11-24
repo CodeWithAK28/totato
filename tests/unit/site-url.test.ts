@@ -30,6 +30,8 @@ describe("assertProductionSiteUrl (protects printed QR codes)", () => {
     ["plain http", "http://totato.example"],
     ["vercel preview URL", "https://totato-git-main-anisha.vercel.app"],
     ["storage URL", "https://abc.supabase.co"],
+    ["temporary Cloudflare tunnel", "https://quiet-river-1234.trycloudflare.com"],
+    ["temporary ngrok tunnel", "https://abc123.ngrok-free.app"],
   ])("rejects %s", (_label, url) => {
     expect(() => assertProductionSiteUrl(url)).toThrow();
   });

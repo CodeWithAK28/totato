@@ -24,10 +24,16 @@ describe("getListenUrl production guard (protects printed QR codes)", () => {
     expect(isDevelopmentSiteUrl()).toBe(true);
   });
 
+  it("flags a phone-testing tunnel as a development URL", async () => {
+    const { isDevelopmentSiteUrl } = await loadWith({ NEXT_PUBLIC_SITE_URL: "https://quiet-river-1234.trycloudflare.com" });
+    expect(isDevelopmentSiteUrl()).toBe(true);
+  });
+
   it.each([
     ["localhost", "http://localhost:3000"],
     ["a Vercel preview URL", "https://totato-abc123-anisha.vercel.app"],
     ["plain http", "http://totato.example"],
+    ["a temporary tunnel", "https://quiet-river-1234.trycloudflare.com"],
   ])("refuses %s on the production deployment", async (_label, siteUrl) => {
     const { getListenUrl } = await loadWith({ NEXT_PUBLIC_SITE_URL: siteUrl, VERCEL_ENV: "production" });
     expect(() => getListenUrl(ID)).toThrow();

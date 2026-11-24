@@ -11,6 +11,9 @@ const FORBIDDEN_PRODUCTION_HOSTS = [
   "[::1]",
 ];
 
+/** Temporary tunnel addresses used for phone testing (`npm run dev:tunnel`). */
+const TUNNEL_HOST_SUFFIXES = [".trycloudflare.com", ".ngrok-free.app", ".ngrok.io", ".loca.lt"];
+
 export function normalizeSiteUrl(raw: string): string {
   const url = new URL(raw); // throws on garbage input
   if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -38,6 +41,9 @@ export function assertProductionSiteUrl(siteUrl: string): void {
     throw new Error(
       "Production site URL cannot be a *.vercel.app deployment URL — use the permanent custom domain.",
     );
+  }
+  if (TUNNEL_HOST_SUFFIXES.some((suffix) => url.hostname.endsWith(suffix))) {
+    throw new Error("Production site URL cannot be a temporary tunnel address.");
   }
   if (url.hostname.endsWith(".supabase.co")) {
     throw new Error("Production site URL cannot be a storage/database URL.");

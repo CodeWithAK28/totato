@@ -28,8 +28,8 @@ export function SharePanel({
         {isDevelopmentUrl && (
           <Alert tone="info">
             <strong>Development QR code — don&apos;t print this one.</strong> It points to{" "}
-            <code className="break-all">{new URL(listenUrl).origin}</code>, which other phones can&apos;t open.
-            QR codes made on the live site will use your permanent domain.
+            <code className="break-all">{new URL(listenUrl).origin}</code>, a temporary testing address that will stop
+            working. QR codes made on the live site will use your permanent domain.
           </Alert>
         )}
 
