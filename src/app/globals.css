@@ -1,26 +1,60 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens — a warm, gift-like palette.
+ * Components use these names (bg-surface, text-muted, bg-accent…) instead of
+ * raw colours, so the look can be refined in Phase 9 from this one place.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --background: #faf6f1;
+  --surface: #ffffff;
+  --foreground: #2b2420;
+  --muted: #6e625a;
+  --border: #e8ddd3;
+  --accent: #b9532e;
+  --accent-hover: #9e4424;
+  --accent-foreground: #ffffff;
+  --danger: #b42318;
+  --danger-surface: #fef3f2;
+  --success: #067647;
+  --success-surface: #ecfdf3;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #181412;
+    --surface: #221d1a;
+    --foreground: #f3ece6;
+    --muted: #b3a69c;
+    --border: #3a322d;
+    --accent: #e07a52;
+    --accent-hover: #ea8f6b;
+    --accent-foreground: #1b1411;
+    --danger: #f97066;
+    --danger-surface: #2d1715;
+    --success: #47cd89;
+    --success-surface: #10291d;
   }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-danger: var(--danger);
+  --color-danger-surface: var(--danger-surface);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
