@@ -42,7 +42,8 @@ describe("public IDs", () => {
       .insert({
         owner_id: userA.id,
         title: "dup",
-        audio_path: `${userA.id}/x/a.mp3`,
+        storage_key: "0".repeat(32),
+        audio_path: `${"0".repeat(32)}/0123456789abcdef.mp3`,
         public_id: recordingA.public_id,
       });
     expect(error?.code).toBe("23505"); // unique_violation
@@ -80,7 +81,7 @@ describe("creating", () => {
     const { error } = await userA.client.from("recordings").insert({
       owner_id: userA.id,
       title: "sneaky",
-      audio_path: `${userA.id}/x/a.mp3`,
+      audio_path: `${"0".repeat(32)}/0123456789abcdef.mp3`,
       status: "published",
     });
     expect(error).not.toBeNull();
@@ -117,6 +118,7 @@ describe("editing", () => {
     ["public_id (would break printed QR codes)", { public_id: "AAAAAAAAAAAAAAAAAAAAAA" }],
     ["owner_id", { owner_id: "00000000-0000-0000-0000-000000000000" }],
     ["audio_path", { audio_path: "someone-else/x/a.mp3" }],
+    ["storage_key", { storage_key: "0".repeat(32) }],
   ])("user A cannot change %s directly", async (_label, change) => {
     const { error } = await userA.client.from("recordings").update(change).eq("id", recordingA.id);
     expect(error).not.toBeNull();
@@ -146,7 +148,10 @@ describe("database constraints", () => {
     ["a letter over 5000 characters", { personal_letter: "x".repeat(5001) }],
     ["an unsupported audio type", { audio_mime_type: "video/mp4" }],
     ["an unknown status", { status: "deleted" }],
-    ["a file path in someone else's folder", { audio_path: "not-my-folder/x/a.mp3" }],
+    ["a file path in another recording's folder", { audio_path: `${"a".repeat(32)}/0123456789abcdef.mp3` }],
+    ["a file path in the old per-account layout", { audio_path: "x/y/0123456789abcdef.mp3" }],
+    ["a file name we would never issue", { storage_key: "b".repeat(32), audio_path: `${"b".repeat(32)}/song.mp3` }],
+    ["a malformed storage key", { storage_key: "not-random", audio_path: "not-random/0123456789abcdef.mp3" }],
     ["published without file details", { status: "published" }],
   ])("reject %s", async (_label, overrides) => {
     await expect(insertRecording(userA.id, overrides)).rejects.toThrow();

@@ -38,12 +38,24 @@ export async function createTestUser(label: string): Promise<TestUser> {
   return { id: data.user.id, email, client };
 }
 
+/** A storage folder name and a file path in it, in the app's layout. */
+export function newStorageKey() {
+  return randomBytes(16).toString("hex");
+}
+export function fileIn(storageKey: string, ext = "mp3") {
+  return `${storageKey}/${randomBytes(8).toString("hex")}.${ext}`;
+}
+
 /** Removes a test user's files and account (recordings cascade-delete). */
 export async function deleteTestUser(user: TestUser | undefined) {
   if (!user) return;
+  const { data: rows } = await admin.from("recordings").select("storage_key").eq("owner_id", user.id);
+  const folders = [...(rows ?? []).map((row) => row.storage_key as string), user.id];
   for (const bucket of ["audio", "covers"]) {
-    const paths = await listAllPaths(bucket, user.id);
-    if (paths.length) await admin.storage.from(bucket).remove(paths);
+    for (const folder of folders) {
+      const paths = await listAllPaths(bucket, folder);
+      if (paths.length) await admin.storage.from(bucket).remove(paths);
+    }
   }
   await admin.auth.admin.deleteUser(user.id);
 }
@@ -62,14 +74,15 @@ async function listAllPaths(bucket: string, prefix: string): Promise<string[]> {
 
 /** Inserts a recording row as the server would (admin client). */
 export async function insertRecording(ownerId: string, overrides: Record<string, unknown> = {}) {
-  const recordingId = randomUUID();
+  const storageKey = (overrides.storage_key as string | undefined) ?? newStorageKey();
   const { data, error } = await admin
     .from("recordings")
     .insert({
-      id: recordingId,
+      id: randomUUID(),
       owner_id: ownerId,
+      storage_key: storageKey,
       title: "Test recording",
-      audio_path: `${ownerId}/${recordingId}/audio.mp3`,
+      audio_path: fileIn(storageKey),
       ...overrides,
     })
     .select()

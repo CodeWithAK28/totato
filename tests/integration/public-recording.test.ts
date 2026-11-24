@@ -77,12 +77,14 @@ describe("getPublicRecording", () => {
     expect(audioUrl).toMatch(/\/object\/sign\/audio\/.+\?token=/);
   });
 
-  it("KNOWN LIMITATION (to fix in Phase 10): the signed link's file path contains the owner and recording UUIDs", async () => {
-    // Random UUIDs: they grant no access, but they let someone with two links
-    // see both came from the same account. Phase 10 moves files to paths that
-    // don't contain account ids; this test must then be flipped to not.toContain.
+  it("the audio and cover links reveal no account or recording ids", async () => {
+    // Files live in a random per-recording folder, so two gift links can't be
+    // tied to the same account, and internal ids never leave the server.
     const recording = await getPublicRecording(published.publicId);
-    expect(recording!.audioUrl).toContain(owner.id);
+    for (const link of [recording!.audioUrl!, recording!.coverUrl ?? ""]) {
+      expect(link).not.toContain(owner.id);
+      expect(link).not.toContain(published.id);
+    }
   });
 
   it("the audio link actually works and supports seeking", async () => {

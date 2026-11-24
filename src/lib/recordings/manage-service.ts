@@ -1,5 +1,4 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { uploadLimits } from "@/lib/env/public";
@@ -10,6 +9,7 @@ import {
   detectCoverMime,
   MIME_TO_EXTENSION,
 } from "./file-types";
+import { listFolder, isPathInFolder, newFilePath, removeFiles, removeRecordingFolder } from "./storage-files";
 import { discardRecording, inspectUploadedFile, type Result, type UploadTarget } from "./upload-service";
 
 /**
@@ -33,19 +33,15 @@ const GENERIC_ERROR = "We couldn't save that change. Please try again.";
 
 const uuid = z.uuid();
 
-/** A path we issued: "<user>/<recording>/<16 hex>.<ext>" with the right extension. */
-function isOurPath(path: unknown, userId: string, recordingId: string, kind: FileKind): path is string {
-  if (typeof path !== "string") return false;
-  const ext = kind === "audio" ? "(mp3|wav|m4a)" : "(jpg|png|webp)";
-  return new RegExp(`^${userId}/${recordingId}/[0-9a-f]{16}\\.${ext}$`).test(path);
-}
+/** Files allowed in one recording's folder per bucket (the one in use + unfinished replacements). */
+export const MAX_FILES_PER_FOLDER = 10;
 
 async function getOwnedRecording(userId: string, recordingId: string) {
   if (!uuid.safeParse(recordingId).success) return null;
   const admin = createSupabaseAdminClient();
   const { data } = await admin
     .from("recordings")
-    .select("id, status, audio_path, cover_path")
+    .select("id, status, storage_key, audio_path, cover_path")
     .eq("id", recordingId)
     .eq("owner_id", userId)
     .eq("status", "published")
@@ -87,7 +83,15 @@ export async function startReplacement(
   const row = await getOwnedRecording(userId, recordingId);
   if (!row) return { ok: false, error: "We couldn't find that recording." };
 
-  const path = `${userId}/${recordingId}/${randomBytes(8).toString("hex")}.${MIME_TO_EXTENSION[mime]}`;
+  // Abuse guard: unfinished replacement uploads pile up in the folder until
+  // the cleanup sweep removes them, so cap how many can exist at once.
+  const existing = await listFolder(BUCKET[kind], row.storage_key).catch(() => null);
+  if (!existing) return { ok: false, error: "Our file storage is temporarily unavailable. Please try again shortly." };
+  if (existing.files.length >= MAX_FILES_PER_FOLDER) {
+    return { ok: false, error: "Too many uploads for this recording right now. Please try again tomorrow." };
+  }
+
+  const path = newFilePath(row.storage_key, MIME_TO_EXTENSION[mime]);
   const admin = createSupabaseAdminClient();
   const signed = await admin.storage.from(BUCKET[kind]).createSignedUploadUrl(path);
   if (signed.error) return { ok: false, error: "Our file storage is temporarily unavailable. Please try again shortly." };
@@ -102,7 +106,6 @@ export async function finishReplacement(
   newPath: string,
   durationSeconds?: number,
 ): Promise<Result<null>> {
-  if (!isOurPath(newPath, userId, recordingId, kind)) return { ok: false, error: "Invalid request." };
   if (kind === "audio" && !(typeof durationSeconds === "number" && durationSeconds > 0 && durationSeconds <= uploadLimits.audioMaxDurationSeconds + 1)) {
     return { ok: false, error: "That recording is too long." };
   }
@@ -110,8 +113,10 @@ export async function finishReplacement(
   const row = await getOwnedRecording(userId, recordingId);
   if (!row) return { ok: false, error: "We couldn't find that recording." };
 
-  const admin = createSupabaseAdminClient();
   const bucket = BUCKET[kind];
+  // Only a path inside THIS recording's own folder: never another recording's file.
+  if (!isPathInFolder(newPath, row.storage_key, bucket)) return { ok: false, error: "Invalid request." };
+  const admin = createSupabaseAdminClient();
 
   const check =
     kind === "audio"
@@ -147,9 +152,8 @@ export async function finishReplacement(
 
 /** The browser gave up on a replacement upload: remove the half-uploaded file. */
 export async function cancelReplacement(userId: string, recordingId: string, kind: FileKind, newPath: string) {
-  if (!isOurPath(newPath, userId, recordingId, kind)) return;
   const row = await getOwnedRecording(userId, recordingId);
-  if (!row) return;
+  if (!row || !isPathInFolder(newPath, row.storage_key, BUCKET[kind])) return;
   // Never delete the file the recording currently uses.
   if (newPath === row.audio_path || newPath === row.cover_path) return;
   await createSupabaseAdminClient().storage.from(BUCKET[kind]).remove([newPath]);
@@ -176,40 +180,23 @@ export async function deleteRecording(userId: string, recordingId: string): Prom
   return ok ? { ok: true, value: null } : { ok: false, error: "We couldn't delete that recording. Please try again." };
 }
 
-/** Every file path under a folder (recursive). */
-async function listAllFiles(bucket: "audio" | "covers", prefix: string): Promise<string[]> {
-  const admin = createSupabaseAdminClient();
-  const paths: string[] = [];
-  let offset = 0;
-  for (;;) {
-    const { data, error } = await admin.storage.from(bucket).list(prefix, { limit: 1000, offset });
-    if (error) throw error;
-    for (const entry of data ?? []) {
-      const full = `${prefix}/${entry.name}`;
-      if (entry.id === null) paths.push(...(await listAllFiles(bucket, full)));
-      else paths.push(full);
-    }
-    if (!data || data.length < 1000) break;
-    offset += 1000;
-  }
-  return paths;
-}
-
 /**
- * Deletes the user's account completely: every file in both buckets, then
- * the auth user (their recordings are removed automatically by the
- * database's ON DELETE CASCADE). Files go first so nothing is orphaned.
+ * Deletes the user's account completely: every recording's folder in both
+ * buckets, then the auth user (their recordings are removed automatically by
+ * the database's ON DELETE CASCADE). Files go first so nothing is orphaned.
  */
 export async function deleteAccount(userId: string): Promise<Result<null>> {
   if (!uuid.safeParse(userId).success) return { ok: false, error: GENERIC_ERROR };
   const admin = createSupabaseAdminClient();
   try {
+    const { data: rows, error } = await admin.from("recordings").select("storage_key").eq("owner_id", userId);
+    if (error) throw error;
+    for (const row of rows ?? []) await removeRecordingFolder(row.storage_key);
+    // Anything left in the old per-account layout.
     for (const bucket of ["audio", "covers"] as const) {
-      const paths = await listAllFiles(bucket, userId);
-      for (let i = 0; i < paths.length; i += 100) {
-        const { error } = await admin.storage.from(bucket).remove(paths.slice(i, i + 100));
-        if (error) throw error;
-      }
+      const legacy = await listFolder(bucket, userId);
+      const nested = await Promise.all(legacy.folders.map((folder) => listFolder(bucket, folder)));
+      await removeFiles(bucket, [...legacy.files, ...nested.flatMap((n) => n.files)].map((file) => file.path));
     }
   } catch {
     return { ok: false, error: "We couldn't finish deleting your files, so your account was kept. Please try again." };

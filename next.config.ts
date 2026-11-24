@@ -14,7 +14,55 @@ function devOriginsFromSiteUrl(): string[] {
   }
 }
 
+const isDev = process.env.NODE_ENV === "development";
+
+/** Supabase origin: images, audio and uploads come from / go to it directly. */
+function supabaseOrigin(): string {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").origin;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Content Security Policy: the browser may only load scripts from this site,
+ * only talk to this site and Supabase, and nobody may embed our pages in a
+ * frame. If someone ever managed to inject HTML, it couldn't pull in outside
+ * scripts or send data elsewhere.
+ * (Next.js needs 'unsafe-inline' for its own scripts unless we use nonces,
+ * which would make every page dynamic; React already escapes all user text.)
+ */
+function contentSecurityPolicy(): string {
+  const supabase = supabaseOrigin();
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' blob: data: ${supabase}`,
+    `media-src 'self' blob: ${supabase}`,
+    `connect-src 'self' ${supabase}${isDev ? " ws: wss:" : ""}`,
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(isDev ? [] : ["upgrade-insecure-requests"]),
+  ].join("; ");
+}
+
+const SECURITY_HEADERS = [
+  { key: "Content-Security-Policy", value: contentSecurityPolicy() },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // We never need the camera, location etc.; microphone stays off too (uploads are files).
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+  ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   // Cache Components is turned OFF on purpose for this MVP. Almost every page
   // here is per-request anyway (signed-in dashboard, live listening page that
   // must disappear immediately after deletion), and the classic dynamic
@@ -31,6 +79,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      { source: "/(.*)", headers: SECURITY_HEADERS },
       {
         // Public listening pages: keep them out of search engines and don't
         // reveal the private link to any other site via the Referer header.

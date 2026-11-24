@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { uploadLimits } from "@/lib/env/public";
 import {
@@ -10,6 +10,7 @@ import {
   MIME_TO_EXTENSION,
 } from "./file-types";
 import { draftRequestSchema, type DraftRequest } from "./schema";
+import { BUCKETS, listFolder, newFilePath, newStorageKey, removeFiles, removeRecordingFolder } from "./storage-files";
 
 /**
  * The upload process, in three steps:
@@ -43,10 +44,6 @@ export type Draft = {
 };
 
 const GENERIC_ERROR = "We couldn't save your recording. Please try again.";
-
-function randomFileName(ext: string) {
-  return `${randomBytes(8).toString("hex")}.${ext}`;
-}
 
 // ---------------------------------------------------------------- step 1
 
@@ -85,13 +82,15 @@ export async function createDraft(userId: string, request: DraftRequest): Promis
   }
 
   const recordingId = randomUUID();
-  const folder = `${userId}/${recordingId}`;
-  const audioPath = `${folder}/${randomFileName(MIME_TO_EXTENSION[audioMime])}`;
-  const coverPath = coverMime ? `${folder}/${randomFileName(MIME_TO_EXTENSION[coverMime])}` : null;
+  // Files go in a random folder that says nothing about the account (see storage-files.ts).
+  const storageKey = newStorageKey();
+  const audioPath = newFilePath(storageKey, MIME_TO_EXTENSION[audioMime]);
+  const coverPath = coverMime ? newFilePath(storageKey, MIME_TO_EXTENSION[coverMime]) : null;
 
   const { error: insertError } = await admin.from("recordings").insert({
     id: recordingId,
     owner_id: userId,
+    storage_key: storageKey,
     title: input.title,
     description: input.description,
     personal_letter: input.personalLetter,
@@ -127,6 +126,10 @@ export async function createDraft(userId: string, request: DraftRequest): Promis
 
 // ---------------------------------------------------------------- step 3
 
+/** Uploads must be finished within this time; the orphan sweep waits twice as long. */
+export const MAX_UPLOAD_AGE_HOURS = 24;
+const MAX_UPLOAD_AGE_MS = MAX_UPLOAD_AGE_HOURS * 60 * 60 * 1000;
+
 type StoredFileCheck = { ok: true; sizeBytes: number; detected: string } | { ok: false; error: string };
 
 /** Reads the real size and first bytes of an uploaded file. */
@@ -141,6 +144,13 @@ export async function inspectUploadedFile(
 
   const info = await admin.storage.from(bucket).info(path);
   if (info.error || !info.data) return { ok: false, error: `Your ${label} didn't finish uploading. Please try again.` };
+
+  // A file uploaded long ago and never used may be swept up any moment
+  // (see sweepOrphanFiles), so don't start relying on it now.
+  const uploadedAt = info.data.createdAt ? Date.parse(info.data.createdAt) : Date.now();
+  if (Date.now() - uploadedAt > MAX_UPLOAD_AGE_MS) {
+    return { ok: false, error: `This ${label} upload has expired. Please upload it again.` };
+  }
 
   const sizeBytes = info.data.size ?? 0;
   if (sizeBytes <= 0) return { ok: false, error: `Your ${label} is empty.` };
@@ -217,7 +227,8 @@ export async function finalize(userId: string, recordingId: string): Promise<Res
 /**
  * Deletes a recording's files and row. Files first: if the row went first and
  * file deletion failed, nothing would remember the files existed.
- * Only ever touches rows owned by `userId`.
+ * Clears the recording's whole folder, so half-finished replacement uploads
+ * go too. Only ever touches rows owned by `userId`.
  */
 export async function discardRecording(
   userId: string,
@@ -227,16 +238,21 @@ export async function discardRecording(
   const admin = createSupabaseAdminClient();
   let query = admin
     .from("recordings")
-    .select("audio_path, cover_path")
+    .select("storage_key, audio_path, cover_path")
     .eq("id", recordingId)
     .eq("owner_id", userId);
   if (onlyPending) query = query.eq("status", "pending");
   const { data: row } = await query.maybeSingle();
   if (!row) return false;
 
-  const audioRemoval = await admin.storage.from("audio").remove([row.audio_path]);
-  const coverRemoval = row.cover_path ? await admin.storage.from("covers").remove([row.cover_path]) : null;
-  if (audioRemoval.error || coverRemoval?.error) return false; // keep row so cleanup can retry
+  try {
+    await removeRecordingFolder(row.storage_key);
+    // Files from before the storage-key layout (no-op once everything has moved).
+    await removeFiles("audio", row.audio_path.startsWith(`${row.storage_key}/`) ? [] : [row.audio_path]);
+    if (row.cover_path && !row.cover_path.startsWith(`${row.storage_key}/`)) await removeFiles("covers", [row.cover_path]);
+  } catch {
+    return false; // keep the row so a later attempt (or the sweep) can retry
+  }
 
   const { error } = await admin.from("recordings").delete().eq("id", recordingId).eq("owner_id", userId);
   return !error;
@@ -259,6 +275,56 @@ export async function cleanupStaleDrafts(olderThanHours = 24): Promise<number> {
   let removed = 0;
   for (const row of stale ?? []) {
     if (await discardRecording(row.owner_id, row.id)) removed++;
+  }
+  return removed;
+}
+
+/**
+ * Removes files that no recording uses any more: folders whose recording is
+ * gone, and leftover files from replacements that were never finished.
+ * Only touches files older than `olderThanHours`, so uploads in progress are
+ * never disturbed. Meant to run on a schedule alongside cleanupStaleDrafts.
+ * `folders` limits the sweep to particular top-level folders (used by tests).
+ */
+export async function sweepOrphanFiles({
+  olderThanHours = MAX_UPLOAD_AGE_HOURS * 2,
+  folders: onlyFolders,
+}: { olderThanHours?: number; folders?: string[] } = {}): Promise<number> {
+  const admin = createSupabaseAdminClient();
+  const cutoff = Date.now() - olderThanHours * 60 * 60 * 1000;
+
+  // Every file the database still points at.
+  const inUse = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin
+      .from("recordings")
+      .select("audio_path, cover_path")
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw error;
+    for (const row of data ?? []) {
+      inUse.add(row.audio_path);
+      if (row.cover_path) inUse.add(row.cover_path);
+    }
+    if (!data || data.length < 1000) break;
+  }
+
+  let removed = 0;
+  for (const bucket of BUCKETS) {
+    // Walk every folder (recursively, which also covers the old nested layout).
+    const pending = onlyFolders ? [...onlyFolders] : (await listFolder(bucket, "")).folders;
+    while (pending.length) {
+      const { files, folders } = await listFolder(bucket, pending.pop()!);
+      pending.push(...folders);
+      const stale = files.filter(
+        (file) => !inUse.has(file.path) && file.createdAt !== null && Date.parse(file.createdAt) < cutoff,
+      );
+      await removeFiles(
+        bucket,
+        stale.map((file) => file.path),
+      );
+      removed += stale.length;
+    }
   }
   return removed;
 }

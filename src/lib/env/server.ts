@@ -10,12 +10,16 @@ const serverEnvSchema = z.object({
   SUPABASE_SECRET_KEY: z
     .string()
     .startsWith("sb_secret_", "Expected a Supabase secret key (sb_secret_…)"),
+  // Shared secret for the scheduled cleanup endpoint (/api/cron/cleanup).
+  // Optional: without it the endpoint stays switched off.
+  CRON_SECRET: z.string().min(32, "CRON_SECRET must be at least 32 characters").optional(),
   // Set automatically by Vercel: "production" | "preview" | "development".
   VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
 });
 
 const parsed = serverEnvSchema.safeParse({
   SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+  CRON_SECRET: process.env.CRON_SECRET || undefined,
   VERCEL_ENV: process.env.VERCEL_ENV,
 });
 
@@ -28,5 +32,6 @@ if (!parsed.success) {
 
 export const serverEnv = {
   supabaseSecretKey: parsed.data.SUPABASE_SECRET_KEY,
+  cronSecret: parsed.data.CRON_SECRET ?? null,
   isProductionDeployment: parsed.data.VERCEL_ENV === "production",
 } as const;

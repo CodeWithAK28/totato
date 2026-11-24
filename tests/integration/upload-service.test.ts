@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDraft, discardRecording, finalize } from "@/lib/recordings/upload-service";
-import { admin, createTestUser, deleteTestUser, tinyMp3, type TestUser } from "./helpers";
+import { createDraft, discardRecording, finalize, sweepOrphanFiles } from "@/lib/recordings/upload-service";
+import { admin, createTestUser, deleteTestUser, fileIn, insertRecording, newStorageKey, tinyMp3, type TestUser } from "./helpers";
 
 /**
  * Runs the real upload process (draft → upload → finalize) against the dev
@@ -60,7 +60,11 @@ describe("happy path", () => {
     if (!draft.ok) return;
 
     // Paths are inside the user's folder with random file names.
-    expect(draft.value.audio.path).toMatch(new RegExp(`^${user.id}/${draft.value.recordingId}/[0-9a-f]{16}\\.mp3$`));
+    // A random per-recording folder: no account or recording id in the path.
+    expect(draft.value.audio.path).toMatch(/^[0-9a-f]{32}\/[0-9a-f]{16}\.mp3$/);
+    expect(draft.value.audio.path).not.toContain(user.id);
+    expect(draft.value.audio.path).not.toContain(draft.value.recordingId);
+    expect(draft.value.cover?.path.split("/")[0]).toBe(draft.value.audio.path.split("/")[0]);
     expect(draft.value.cover?.path).toMatch(/\.png$/);
 
     // While pending, it's saved but not published.
@@ -151,5 +155,38 @@ describe("ownership", () => {
 
     expect(await discardRecording(user.id, draft.value.recordingId, { onlyPending: true })).toBe(false);
     expect(await rowExists(draft.value.recordingId)).toBe(true);
+  });
+});
+
+describe("orphan file sweep", () => {
+  async function put(path: string) {
+    const signed = await admin.storage.from("audio").createSignedUploadUrl(path);
+    if (signed.error) throw signed.error;
+    await browserUpload(signed.data.signedUrl, tinyMp3, "audio/mpeg");
+  }
+
+  it("removes unused and abandoned files but never a file a recording uses", async () => {
+    const recording = await insertRecording(user.id);
+    const leftover = fileIn(recording.storage_key); // e.g. an unfinished replacement
+    const abandonedKey = newStorageKey(); // folder whose recording is gone
+    const abandoned = fileIn(abandonedKey);
+    await Promise.all([put(recording.audio_path), put(leftover), put(abandoned)]);
+
+    // A cutoff slightly in the future counts these brand-new files as "old".
+    const removed = await sweepOrphanFiles({ olderThanHours: -0.1, folders: [recording.storage_key, abandonedKey] });
+
+    expect(removed).toBe(2);
+    expect(await fileExists("audio", recording.audio_path)).toBe(true);
+    expect(await fileExists("audio", leftover)).toBe(false);
+    expect(await fileExists("audio", abandoned)).toBe(false);
+  });
+
+  it("leaves recent files alone (uploads may still be in progress)", async () => {
+    const key = newStorageKey();
+    const fresh = fileIn(key);
+    await put(fresh);
+    expect(await sweepOrphanFiles({ folders: [key] })).toBe(0);
+    expect(await fileExists("audio", fresh)).toBe(true);
+    await admin.storage.from("audio").remove([fresh]);
   });
 });

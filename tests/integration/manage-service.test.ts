@@ -160,6 +160,36 @@ describe("deleting", () => {
   });
 });
 
+describe("replacement abuse guard", () => {
+  it("refuses new replacement uploads once a recording's folder is full", async () => {
+    const rec = await publishedRecording(owner);
+    const folder = rec.audioPath.split("/")[0];
+    // The audio in use + 9 unfinished uploads = the limit of 10.
+    for (let i = 0; i < 9; i++) {
+      const path = `${folder}/${i.toString(16).padStart(16, "0")}.mp3`;
+      const signed = await admin.storage.from("audio").createSignedUploadUrl(path);
+      if (signed.error) throw signed.error;
+      await put(signed.data.signedUrl, tinyMp3, "audio/mpeg");
+    }
+    const start = await startReplacement(owner.id, rec.id, "audio", { fileName: "one-more.mp3", sizeBytes: 10, durationSeconds: 5 });
+    expect(start.ok).toBe(false);
+    expect((await deleteRecording(owner.id, rec.id)).ok).toBe(true); // clears the whole folder
+  });
+});
+
+describe("deleting a recording mid-replacement", () => {
+  it("also removes the half-finished replacement upload", async () => {
+    const rec = await publishedRecording(owner);
+    const start = await startReplacement(owner.id, rec.id, "audio", { fileName: "new.mp3", sizeBytes: tinyMp3.length, durationSeconds: 5 });
+    if (!start.ok) throw new Error(start.error);
+    await put(start.value.signedUrl, tinyMp3, "audio/mpeg");
+
+    expect((await deleteRecording(owner.id, rec.id)).ok).toBe(true);
+    expect(await exists("audio", start.value.path)).toBe(false);
+    expect(await exists("audio", rec.audioPath)).toBe(false);
+  });
+});
+
 describe("deleting an account", () => {
   it("removes the user, every recording and every file", async () => {
     const doomed = await createTestUser("gone");
