@@ -200,7 +200,7 @@ export function UploadForm() {
         throw new Error(finished.error);
       }
 
-      router.push("/dashboard?uploaded=1");
+      router.push(`/recordings/${recordingId}/edit?created=1`);
     } catch (error) {
       if (recordingId) await cancelUploadAction(recordingId).catch(() => {});
       setStage("idle");
