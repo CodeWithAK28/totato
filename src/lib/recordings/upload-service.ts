@@ -130,7 +130,7 @@ export async function createDraft(userId: string, request: DraftRequest): Promis
 type StoredFileCheck = { ok: true; sizeBytes: number; detected: string } | { ok: false; error: string };
 
 /** Reads the real size and first bytes of an uploaded file. */
-async function inspectUploadedFile(
+export async function inspectUploadedFile(
   bucket: "audio" | "covers",
   path: string,
   maxBytes: number,

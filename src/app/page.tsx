@@ -1,10 +1,18 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
+import { Alert } from "@/components/ui/alert";
 
 /** Temporary landing page — the full design comes in Phase 9. */
-export default function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<"/">) {
+  const params = await searchParams;
+
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-8 px-4 py-16 text-center">
+      {params.account_deleted && (
+        <div className="w-full max-w-md">
+          <Alert tone="info">Your account and all your recordings have been deleted.</Alert>
+        </div>
+      )}
       <Logo />
       <h1 className="max-w-xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
         Turn your voice and memories into something someone can scan, hear, and keep.

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
-import { DefaultCover } from "@/components/recordings/default-cover";
+import { CoverImage } from "@/components/recordings/cover-image";
+import { DeleteRecordingButton } from "@/components/recordings/delete-recording-button";
 import { requireUser } from "@/lib/auth/dal";
 import { listMyRecordings } from "@/lib/recordings/queries";
 import { formatDuration } from "@/lib/recordings/file-types";
@@ -11,22 +12,24 @@ export const metadata: Metadata = { title: "Dashboard" };
 const uploadButtonClass =
   "inline-flex h-11 items-center justify-center rounded-xl bg-accent px-5 text-sm font-semibold text-accent-foreground transition hover:bg-accent-hover";
 
-/**
- * Phase 5 version: upload entry point + a simple list.
- * Cover thumbnails, preview, edit, delete and QR download arrive in Phases 6–7.
- */
+const NOTICES: Record<string, string> = {
+  uploaded: "Your recording has been saved.",
+  deleted: "The recording has been deleted.",
+  password_updated: "Your password has been updated.",
+};
+
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const [user, params, recordings] = await Promise.all([requireUser(), searchParams, listMyRecordings()]);
+  const notice = Object.keys(NOTICES).find((key) => params[key]);
 
   return (
     <div className="flex flex-col gap-6">
-      {params.password_updated && <Alert tone="success">Your password has been updated.</Alert>}
-      {params.uploaded && <Alert tone="success">Your recording has been saved.</Alert>}
+      {notice && <Alert tone="success">{NOTICES[notice]}</Alert>}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Welcome back</h1>
-          <p className="mt-1 text-muted">Signed in as {user.email}</p>
+          <p className="mt-1 break-all text-muted">Signed in as {user.email}</p>
         </div>
         {recordings.length > 0 && (
           <Link href="/upload" className={uploadButtonClass}>
@@ -48,20 +51,46 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </Link>
         </section>
       ) : (
-        <ul className="grid gap-3">
-          {recordings.map((recording) => (
-            <li key={recording.id} className="flex items-center gap-4 rounded-2xl border border-border bg-surface p-3">
-              <DefaultCover className="size-14 shrink-0 rounded-xl" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{recording.title}</p>
-                <p className="text-sm text-muted">
-                  {new Date(recording.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
-                  {recording.durationSeconds !== null && ` · ${formatDuration(recording.durationSeconds)}`}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          <p className="text-sm text-muted">
+            {recordings.length} {recordings.length === 1 ? "recording" : "recordings"}
+          </p>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {recordings.map((recording, index) => (
+              <li
+                key={recording.id}
+                className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-3 shadow-sm"
+              >
+                <div className="flex items-center gap-4">
+                  <CoverImage
+                    src={recording.coverUrl}
+                    alt=""
+                    sizes="80px"
+                    priority={index < 4}
+                    className="size-20 shrink-0 rounded-xl"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{recording.title}</p>
+                    <p className="text-sm text-muted">
+                      {new Date(recording.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
+                      {recording.durationSeconds !== null && ` · ${formatDuration(recording.durationSeconds)}`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-1 border-t border-border pt-2">
+                  <Link
+                    href={`/recordings/${recording.id}/edit`}
+                    className="rounded-lg px-3 py-2 text-sm font-medium transition hover:bg-background"
+                    aria-label={`Edit ${recording.title}`}
+                  >
+                    Edit
+                  </Link>
+                  <DeleteRecordingButton recordingId={recording.id} title={recording.title} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );
