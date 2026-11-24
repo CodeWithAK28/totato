@@ -28,7 +28,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Welcome back</h1>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Your recordings</h1>
           <p className="mt-1 break-all text-muted">Signed in as {user.email}</p>
         </div>
         {recordings.length > 0 && (

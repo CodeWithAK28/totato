@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { CreatorNavLink } from "@/components/brand/creator-nav-link";
 import { Logo } from "@/components/brand/logo";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { requireUser } from "@/lib/auth/dal";
@@ -20,18 +20,12 @@ export default async function CreatorLayout({ children }: LayoutProps<"/">) {
         <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-4 px-4">
           <Logo href="/dashboard" />
           <nav aria-label="Account" className="flex items-center sm:gap-1">
-            <Link
-              href="/dashboard"
-              className="rounded-lg px-2 py-2 text-sm font-medium whitespace-nowrap text-muted transition hover:bg-background hover:text-foreground sm:px-3"
-            >
+            <CreatorNavLink href="/dashboard" matches={["/dashboard", "/upload", "/recordings"]}>
               Dashboard
-            </Link>
-            <Link
-              href="/settings"
-              className="rounded-lg px-2 py-2 text-sm font-medium whitespace-nowrap text-muted transition hover:bg-background hover:text-foreground sm:px-3"
-            >
+            </CreatorNavLink>
+            <CreatorNavLink href="/settings" matches={["/settings"]}>
               Settings
-            </Link>
+            </CreatorNavLink>
             <LogoutButton />
           </nav>
         </div>

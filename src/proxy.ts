@@ -44,6 +44,6 @@ export const config = {
      * - /listen/... and /api/listen/... — public listening pages never need a session
      * - Next.js internals and static files (images, icons, fonts)
      */
-    "/((?!listen|api/listen|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
+    "/((?!listen|api/listen|_next/static|_next/image|favicon.ico|apple-icon|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
   ],
 };

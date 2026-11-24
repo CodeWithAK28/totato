@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -19,6 +19,14 @@ export const metadata: Metadata = {
   },
   description:
     "Upload a personal recording, add a cover and a letter, and get a QR code someone can scan, hear, and keep.",
+};
+
+// Phone browser bars match the page background in light and dark mode.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#faf6f1" },
+    { media: "(prefers-color-scheme: dark)", color: "#181412" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
