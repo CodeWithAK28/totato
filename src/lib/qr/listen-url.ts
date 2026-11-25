@@ -10,9 +10,11 @@ import { buildListenUrl } from "./qr-code";
  * On the production deployment this REFUSES to produce a localhost, http,
  * *.vercel.app or storage address — so a QR code meant for printing can
  * never point somewhere temporary. (It throws; callers show a friendly error.)
+ * Exception: ALLOW_TEMPORARY_SITE_URL=true while trying production out on a
+ * temporary address; isDevelopmentSiteUrl() then labels every code "don't print".
  */
 export function getListenUrl(publicId: string): string {
-  if (serverEnv.isProductionDeployment) assertProductionSiteUrl(publicEnv.siteUrl);
+  if (serverEnv.isProductionDeployment && !serverEnv.allowTemporarySiteUrl) assertProductionSiteUrl(publicEnv.siteUrl);
   return buildListenUrl(publicEnv.siteUrl, publicId);
 }
 

@@ -122,6 +122,19 @@ for testing only.
 5. The daily cleanup in [vercel.json](vercel.json) runs at 03:00 UTC.
    Vercel sends `CRON_SECRET` automatically.
 
+## 6b. Trial run on a temporary vercel.app address
+
+To try production before buying a domain:
+
+- Set `NEXT_PUBLIC_SITE_URL` to the project's Vercel address, e.g.
+  `https://totato-xyz.vercel.app`, and add `ALLOW_TEMPORARY_SITE_URL` = `true`.
+- In Supabase prod, use that address as the Site URL and redirect URL.
+- QR codes work, but every one is labelled **"don't print"**. They'll break
+  as soon as you switch to the real domain.
+
+When you get the domain: set `NEXT_PUBLIC_SITE_URL` to it, **delete**
+`ALLOW_TEMPORARY_SITE_URL`, update the Supabase URLs, and redeploy.
+
 ## 7. Launch checklist
 
 On the live site, from a phone on mobile data (not your Wi-Fi):

@@ -7,12 +7,17 @@ import { assertProductionSiteUrl } from "./src/lib/env/site-url";
  * new version goes live, is far better than discovering it from a gift card.
  */
 if (process.env.VERCEL_ENV === "production") {
-  try {
-    assertProductionSiteUrl(process.env.NEXT_PUBLIC_SITE_URL ?? "");
-  } catch (error) {
-    throw new Error(
-      `NEXT_PUBLIC_SITE_URL is not a valid permanent address for production: ${(error as Error).message}`,
-    );
+  // ALLOW_TEMPORARY_SITE_URL=true marks a deliberate trial run on a
+  // *.vercel.app address: allowed, but QR codes are labelled "don't print".
+  const trialRun = process.env.ALLOW_TEMPORARY_SITE_URL === "true";
+  if (!trialRun) {
+    try {
+      assertProductionSiteUrl(process.env.NEXT_PUBLIC_SITE_URL ?? "");
+    } catch (error) {
+      throw new Error(
+        `NEXT_PUBLIC_SITE_URL is not a valid permanent address for production: ${(error as Error).message}`,
+      );
+    }
   }
   if ((process.env.CRON_SECRET ?? "").length < 32) {
     throw new Error("CRON_SECRET must be set (at least 32 characters) for production deployments.");
